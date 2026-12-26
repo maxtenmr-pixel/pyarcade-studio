@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PyArcade Studio — Browser Python IDE, Canvas, SFX, Colors &amp; Game Hub</title>
+  <meta name="description" content="Run Python in a Web Worker with a Stop button, multi-file tabs, shareable URL links, standalone HTML game export, canvas graphics and mouse input, sfx sound effects and chiptune loops, colors helpers, high scores, onboarding tutorial, debugging, accounts, and games." />
+  <meta property="og:title" content="PyArcade Studio — Browser Python IDE &amp; Arcade" />
+  <meta property="og:description" content="Write, share, export, and play Python games with built-in canvas, sfx, colors, and scores modules." />
+  <style>
+    :root { --bg:#0f172a; --p1:#1e293b; --p2:#0b1220; --bd:#334155; --tx:#e2e8f0; --mu:#94a3b8; --ac:#38bdf8; }
+    * { box-sizing:border-box; }
+    body { margin:0; font:14px/1.45 system-ui,sans-serif; background:var(--bg); color:var(--tx); }
+    header { display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; padding:10px 16px; background:var(--p1); border-bottom:1px solid var(--bd); }
+    nav,.row { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+    .row { margin-bottom:8px; }
+    button,input,textarea { font:inherit; color:var(--tx); background:var(--p2); border:1px solid var(--bd); border-radius:7px; padding:6px 10px; }
+    button { cursor:pointer; background:#263449; }
+    button.primary { background:var(--ac); color:#082f49; font-weight:600; border-color:var(--ac); }
+    button.stop { background:#7f1d1d; border-color:#ef4444; color:#fecaca; }
+    button.on { border-color:var(--ac); color:var(--ac); }
+    main { max-width:1240px; margin:0 auto; padding:14px; }
+    .view { display:none; } .view.on { display:block; }
+    .g2 { display:grid; grid-template-columns:1.25fr 1fr; gap:12px; }
+    @media (max-width:880px) { .g2 { grid-template-columns:1fr; } }
+    .card { background:var(--p1); border:1px solid var(--bd); border-radius:10px; padding:12px; margin-bottom:12px; }
+    .tour { border-color:var(--ac); background:#132238; }
+    .shell { display:grid; grid-template-columns:40px 1fr; height:320px; background:var(--p2); border:1px solid var(--bd); border-radius:7px; overflow:hidden; }
+    #gut { margin:0; padding:8px 6px 8px 2px; text-align:right; color:var(--mu); background:#080d18; border-right:1px solid var(--bd); font:13px/1.5 monospace; overflow:hidden; }
+    #ed { width:100%; height:100%; border:0; padding:8px; font:13px/1.5 monospace; resize:none; outline:none; white-space:pre; overflow:auto; }
+    #stage { width:100%; max-width:420px; height:auto; background:#020617; border:1px solid var(--bd); border-radius:7px; display:block; touch-action:none; }
+    pre.box { margin:0; padding:10px; background:var(--p2); border:1px solid var(--bd); border-radius:7px; max-height:190px; overflow:auto; white-space:pre-wrap; font:12px/1.45 monospace; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(195px,1fr)); gap:6px; max-height:260px; overflow:auto; }
+    .pill { background:var(--p2); border:1px solid var(--bd); border-radius:7px; padding:8px; cursor:pointer; font-size:12px; }
+    .pill:hover { border-color:var(--ac); }
+    .mu { color:var(--mu); font-size:12px; }
+  </style>
+</head>
+<body>
+<header>
+  <strong style="color:var(--ac)">PyArcade Studio</strong>
+  <nav id="nav">
+    <button class="on" data-v="editor">Editor</button>
+    <button data-v="ref">Imports &amp; Docs</button>
+    <button data-v="debug">Debug</button>
+    <button data-v="games">Games</button>
+    <button data-v="projects">Projects</button>
+  </nav>
+  <div class="row" style="margin:0">
+    <span id="rt" class="mu">Starting Worker...</span>
+    <span id="usr" class="mu">Guest</span>
+    <button id="tutBtn">Tutorial</button>
+    <button id="authBtn">Sign In</button>
+  </div>
+</header>
+<main>
+  <div id="tourCard" class="card tour" style="display:none">
+    <div class="row">
+      <strong id="tourStep" style="color:var(--ac)"></strong>
+      <span id="tourCount" class="mu" style="margin-left:auto"></span>
+    </div>
+    <p id="tourBody" style="margin:0 0 8px"></p>
+    <pre id="tourCode" class="box" style="margin-bottom:8px"></pre>
+    <div class="row" style="margin:0">
+      <button id="tourPrev">Back</button>
+      <button id="tourTry" class="primary">Load &amp; Run Step</button>
+      <button id="tourNext">Next</button>
+      <button id="tourClose" style="margin-left:auto">Finish Tutorial</button>
+    </div>
+  </div>
+
+  <section id="v-editor" class="view on">
+    <div class="g2">
+      <div class="card">
+        <div class="row">
+          <input id="title" value="Neon Arcade Demo" style="flex:1;min-width:140px" />
+          <button id="runBtn" class="primary">Run</button>
+          <button id="stopBtn" class="stop">Stop</button>
+          <button id="shareBtn">Copy Share Link</button>
+          <button id="saveBtn">Save</button>
+          <button id="pubBtn">Publish</button>
+          <button id="exportHtmlBtn">Export Game .html</button>
+        </div>
+        <div class="row" id="fileBar"></div>
+        <div class="shell"><pre id="gut">1</pre><textarea id="ed" spellcheck="false"></textarea></div>
+        <div class="row" style="margin:6px 0 0"><span id="pos" class="mu">Ln 1, Col 1</span><span id="msg" class="mu" style="margin-left:auto"></span></div>
+      </div>
+      <div class="card">
+        <canvas id="stage" width="360" height="220"></canvas>
+        <div class="mu" style="margin:6px 0">Arrow keys &amp; Space go to <code>canvas.keys()</code>; mouse/touch goes to <code>canvas.mouse()</code>. Click anywhere to unlock <code>sfx</code> audio.</div>
+        <pre id="out" class="box">Press Run to execute main.py in the background worker.</pre>
+      </div>
+    </div>
+  </section>
+
+  <section id="v-ref" class="view">
+    <div class="card">
+      <div class="row"><input id="rQ" placeholder="Filter built-ins, stdlib, canvas, sfx, colors, scores..." style="flex:1" /><span id="rCnt" class="mu"></span></div>
+      <div id="rGrid" class="grid" style="max-height:420px"></div>
+    </div>
+    <div class="card"><strong id="iT">Inspector</strong><pre id="iB" class="box" style="margin-top:6px">Click any item to inspect its usage.</pre></div>
+  </section>
+
+  <section id="v-debug" class="view">
+    <div class="card">
+      <div class="row"><strong style="flex:1">Last Run Diagnostics</strong><span id="dTime" class="mu"></span></div>
+      <pre id="dErr" class="box">No errors recorded.</pre>
+      <h3 style="margin:10px 0 6px">Global Variables</h3>
+      <pre id="dVars" class="box">Run a script to inspect globals.</pre>
+    </div>
+  </section>
+
+  <section id="v-games" class="view">
+    <div class="card"><strong>Published &amp; Starter Games</strong><div id="gList" class="grid" style="margin-top:8px;max-height:none"></div></div>
+    <div class="card"><strong>Saved High Scores</strong><pre id="sBoard" class="box" style="margin-top:6px">No high scores recorded yet.</pre></div>
+  </section>
+
+  <section id="v-projects" class="view">
+    <div class="card"><strong>Saved Projects</strong><div id="pList" class="grid" style="margin-top:8px;max-height:none"></div></div>
+  </section>
+
+  <div id="modal" class="card" style="display:none;max-width:440px;margin:16px auto">
+    <h3 style="margin-top:0">Local Account &amp; Backup</h3>
+    <div class="row"><input id="aU" placeholder="Username" style="width:100%" /></div>
+    <div class="row"><input id="aP" type="password" placeholder="Passphrase" style="width:100%" /></div>
+    <div class="row">
+      <button id="aIn" class="primary">Sign In / Create</button>
+      <button id="aOut">Sign Out</button>
+      <button id="aX">Close</button>
+    </div>
+    <div class="row" style="margin-bottom:4px">
+      <button id="backupBtn">Export Backup</button>
+      <label style="background:#263449;padding:6px 10px;border:1px solid var(--bd);border-radius:7px;cursor:pointer">
+        Restore Backup<input id="restoreBtn" type="file" accept=".json" hidden />
+      </label>
+    </div>
+    <div id="aM" class="mu"></div>
+  </div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const PY_BASE = "https://jsdelivr.net";
+const PY_CDN = PY_BASE + "pyodide.js";
+const rJ = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const wJ = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+
+const TOUR_STEPS = [
+  {
+    title: "Step 1: Print output and inspect variables",
+    body: "main.py runs inside a background Web Worker. Click Load & Run Step to see output in the console, then open the Debug tab to inspect your globals.",
+    code: 'name = "Coder"\nscore = 100\nprint(f"Welcome {name}! Starting score: {score}")'
+  },
+  {
+    title: "Step 2: Draw shapes and read keys or mouse with canvas",
+    body: "Import canvas to draw on the 360x220 stage. Use clear(), rect(), circle(), text(), keys(), and mouse() -> (x, y, pressed).",
+    code: 'import canvas, colors\ncanvas.clear(colors.SLATE)\ncanvas.rect(30, 30, 300, 160, colors.BLUE)\ncanvas.circle(180, 110, 36, colors.GOLD)\ncanvas.text("My First Stage!", 112, 58, colors.WHITE, 18)\nprint("Mouse:", canvas.mouse())'
+  },
+  {
+    title: "Step 3: Blend colors with colors.mix() and colors.rgb()",
+    body: "The colors module gives named hex presets plus rgb(r, g, b) and mix(color1, color2, amount) for smooth gradients.",
+    code: "import canvas, colors\ncanvas.clear(colors.BLACK)\nfor i in range(6):\n    c = colors.mix(colors.CYAN, colors.ROSE, i / 5)\n    canvas.rect(18 + i * 55, 50, 48, 120, c)"
+  },
+  {
+    title: "Step 4: Play sound effects and chiptune loops with sfx",
+    body: "Use presets like coin(), jump(), laser(), explosion(), powerup(), and win(), or start a background theme with loop('arcade' | 'boss' | 'space'). Click Stop anytime to silence it.",
+    code: "import time, sfx\nsfx.laser()\ntime.sleep(0.22)\nsfx.explosion()\ntime.sleep(0.45)\nsfx.powerup()"
+  },
+  {
+    title: "Step 5: Save high scores, use multi-file tabs, and export",
+    body: "Call scores.save(game, points) and scores.top(game) to track leaderboards, add helper files with + File, or click Export Game .html for a standalone playable page.",
+    code: 'import json, helpers, canvas, colors, scores\ncfg = json.loads(open("data.json").read())\nscores.save("Tutorial", 250, "Coder")\ncanvas.clear(colors.SLATE)\ncanvas.text(helpers.banner(cfg["title"]), 42, 115, colors.GREEN, 20)\nprint("Top:", scores.top("Tutorial"))'
+  }
+];
+
+const DEFAULT_FILES = {
+  "main.py": [
+    "import json, canvas, sfx, colors, scores",
+    "import helpers",
+    "",
+    'cfg = json.loads(open("data.json").read())',
+    "canvas.clear(colors.SLATE)",
+    "canvas.rect(20, 20, 320, 180, colors.mix(colors.CYAN, colors.PURPLE, 0.35))",
+    'canvas.text(helpers.banner(cfg["title"]), 38, 102, colors.WHITE, 20)',
+    "canvas.circle(300, 62, 18, colors.GOLD)",
+    "sfx.powerup()",
+    'print(colors.paint("Loaded!", colors.GREEN))',
+    'print("Keys:", canvas.keys(), "| Mouse:", canvas.mouse())'
+  ].join("\n"),
+  "helpers.py": 'def banner(name):\n    return f"* {name.upper()} *"\n',
+  "data.json": '{\n  "title": "PyArcade Live"\n}\n'
+};
+
+const GAMES = [
+  { id:"shooter", title:"Space Shooter (Mouse + Space)", author:"PyArcade", files:{
+    "main.py": [
+      "import time, random, canvas, sfx, colors, scores",
+      "shots, rocks, pts = [], [[random.randint(20, 340), 0]], 0",
+      "sfx.loop('space', bpm=145)",
+      "for tick in range(220):",
+      "    mx, my, down = canvas.mouse()",
+      "    if down or ' ' in canvas.keys():",
+      "        if tick % 4 == 0:",
+      "            shots.append([mx, 192])",
+      "            sfx.laser()",
+      "    if tick % 18 == 0:",
+      "        rocks.append([random.randint(16, 344), 0])",
+      "    shots = [[x, y - 9] for x, y in shots if y > 0]",
+      "    next_rocks = []",
+      "    for rx, ry in rocks:",
+      "        ry += 2.6",
+      "        hit = any(abs(sx - rx) < 13 and abs(sy - ry) < 13 for sx, sy in shots)",
+      "        if hit:",
+      "            pts += 10",
+      "            sfx.explosion()",
+      "        elif ry < 220:",
+      "            next_rocks.append([rx, ry])",
+      "    rocks = next_rocks",
+      "    canvas.clear(colors.BLACK)",
+      "    for sx, sy in shots:",
+      "        canvas.rect(sx - 2, sy - 6, 4, 10, colors.CYAN)",
+      "    for rx, ry in rocks:",
+      "        canvas.circle(rx, ry, 10, colors.ORANGE)",
+      "    canvas.rect(mx - 12, 196, 24, 10, colors.GREEN)",
+      "    canvas.text('Score: ' + str(pts), 10, 20, colors.WHITE, 14)",
+      "    time.sleep(0.035)",
+      "sfx.stop_loop()",
+      "scores.save('Space Shooter', pts)",
+      "print('Top scores:', scores.top('Space Shooter'))"
+    ].join("\n")
+  }},
+  { id:"snake", title:"Mini Snake (Arrows)", author:"PyArcade", files:{
+    "main.py": [
+      "import time, random, canvas, sfx, colors, scores",
+      "snake = [(8, 5), (7, 5), (6, 5)]",
+      "dx, dy = 1, 0",
+      "food = (12, 5)",
+      "sfx.loop('arcade', bpm=145)",
+      "for _ in range(90):",
+      "    ks = canvas.keys()",
+      '    if "ArrowUp" in ks and dy == 0: dx, dy = 0, -1',
+      '    if "ArrowDown" in ks and dy == 0: dx, dy = 0, 1',
+      '    if "ArrowLeft" in ks and dx == 0: dx, dy = -1, 0',
+      '    if "ArrowRight" in ks and dx == 0: dx, dy = 1, 0',
+      "    hx, hy = (snake[0][0] + dx) % 18, (snake[0][1] + dy) % 11",
+      "    snake.insert(0, (hx, hy))",
+      "    if (hx, hy) == food:",
+      "        sfx.coin()",
+      "        food = (random.randrange(18), random.randrange(11))",
+      "    else:",
+      "        snake.pop()",
+      "    canvas.clear(colors.SLATE)",
+      "    canvas.rect(food[0]*20+2, food[1]*20+2, 16, 16, colors.ROSE)",
+      "    for x, y in snake:",
+      "        canvas.rect(x*20+1, y*20+1, 18, 18, colors.GREEN)",
+      "    time.sleep(0.11)",
+      "sfx.stop_loop()",
+      "sfx.win()",
+      "pts = len(snake) - 3",
+      "scores.save('Mini Snake', pts)",
+      "print('Score:', pts, '| Top:', scores.top('Mini Snake'))"
+    ].join("\n")
+  }},
+  { id:"synth", title:"SFX & Chiptune Pad", author:"PyArcade", files:{
+    "main.py": [
+      "import time, canvas, sfx, colors",
+      "canvas.clear(colors.SLATE)",
+      "sfx.laser()",
+      "time.sleep(0.25)",
+      "sfx.explosion()",
+      "time.sleep(0.45)",
+      "sfx.powerup()",
+      "time.sleep(0.45)",
+      'sfx.loop("boss", bpm=150)',
+      "time.sleep(1.8)",
+      "sfx.stop_loop()",
+      'print(colors.paint("SFX demo finished!", colors.CYAN))'
+    ].join("\n")
+  }}
+];
+
+const CUSTOM_DOCS = {
+  canvas: "canvas.clear(color), canvas.rect(x, y, w, h, color), canvas.circle(x, y, r, color), canvas.text(msg, x, y, color, size=16), canvas.keys() -> list of held keys, canvas.mouse() -> (x, y, pressed).",
+  sfx: "sfx.tone(freq, dur, wave, delay, vol), sfx.sweep(start, end, dur, wave), sfx.noise(dur, cutoff), sfx.beep(), sfx.coin(), sfx.jump(), sfx.hit(), sfx.laser(), sfx.explosion(), sfx.powerup(), sfx.win(), sfx.loop(theme='arcade'|'boss'|'space'|list, bpm=140, wave='square'), sfx.stop_loop().",
+  colors: "Named hex colors (RED, ROSE, ORANGE, GOLD, GREEN, CYAN, BLUE, PURPLE, WHITE, SLATE, BLACK), colors.rgb(r, g, b), colors.mix(c1, c2, t), colors.paint(text, hex_color).",
+  scores: "scores.save(game, points, player='Player') saves a high score to localStorage; scores.top(game, limit=5) returns [(points, player), ...] sorted highest first."
+};
+
+const BUILTIN_PY_MODULES = {
+  "canvas.py": [
+    "import js, json",
+    "def _emit(cmd): js.postMessage(json.dumps({'type':'draw','cmd':cmd}))",
+    "def clear(color='#020617'): _emit({'op':'clear','c':color})",
+    "def rect(x, y, w, h, color='#38bdf8'): _emit({'op':'rect','x':x,'y':y,'w':w,'h':h,'c':color})",
+    "def circle(x, y, r, color='#facc15'): _emit({'op':'circle','x':x,'y':y,'r':r,'c':color})",
+    "def text(msg, x, y, color='#f8fafc', size=16): _emit({'op':'text','m':str(msg),'x':x,'y':y,'c':color,'s':size})",
+    "def keys(): return list(js.heldKeys)",
+    "def mouse(): return tuple(js.mouseState)"
+  ].join("\n"),
+  "sfx.py": [
+    "import js, json",
+    "def _send(payload):",
+    "    payload['type'] = 'sfx'",
+    "    js.postMessage(json.dumps(payload))",
+    "def tone(freq=440, dur=0.14, wave='sine', delay=0.0, vol=0.08):",
+    "    _send({'op':'tone','f':float(freq),'d':float(dur),'w':str(wave),'delay':float(delay),'v':float(vol)})",
+    "def sweep(start=440, end=880, dur=0.18, wave='sawtooth', delay=0.0, vol=0.08):",
+    "    _send({'op':'tone','f':float(start),'to':float(end),'d':float(dur),'w':str(wave),'delay':float(delay),'v':float(vol)})",
+    "def noise(dur=0.32, cutoff=900, delay=0.0, vol=0.14):",
+    "    _send({'op':'noise','d':float(dur),'f':float(cutoff),'delay':float(delay),'v':float(vol)})",
+    "def beep(): tone(520, 0.1, 'sine')",
+    "def coin():",
+    "    tone(880, 0.08, 'triangle', 0.0)",
+    "    tone(1320, 0.14, 'triangle', 0.07)",
+    "def jump(): sweep(240, 620, 0.16, 'square')",
+    "def hit(): sweep(190, 55, 0.16, 'sawtooth', 0.0, 0.11)",
+    "def laser(): sweep(1400, 180, 0.17, 'sawtooth', 0.0, 0.07)",
+    "def explosion():",
+    "    noise(0.42, 1100, 0.0, 0.16)",
+    "    sweep(120, 32, 0.38, 'triangle', 0.0, 0.12)",
+    "def powerup():",
+    "    for i, hz in enumerate((330, 392, 493.88, 659.25, 783.99, 987.77)):",
+    "        tone(hz, 0.09, 'square', i * 0.055, 0.06)",
+    "def win():",
+    "    for i, hz in enumerate((523.25, 659.25, 783.99, 1046.5)):",
+    "        tone(hz, 0.13, 'triangle', i * 0.09, 0.08)",
+    "THEMES = {",
+    "    'arcade': [261.63, 329.63, 392.0, 523.25, 392.0, 329.63, 293.66, 0],",
+    "    'boss': [146.83, 146.83, 174.61, 146.83, 207.65, 196.0, 174.61, 130.81],",
+    "    'space': [220.0, 0, 329.63, 440.0, 392.0, 0, 329.63, 261.63]",
+    "}",
+    "def loop(theme='arcade', bpm=140, wave='square'):",
+    "    notes = THEMES.get(theme, list(theme)) if isinstance(theme, str) else list(theme)",
+    "    _send({'op':'loop','notes':[float(n) for n in notes],'bpm':int(bpm),'w':str(wave)})",
+    "def stop_loop(): _send({'op':'stop'})"
+  ].join("\n"),
+  "colors.py": [
+    "RED='#ef4444'; ROSE='#fb7185'; ORANGE='#fb923c'; GOLD='#facc15'",
+    "GREEN='#22c55e'; CYAN='#38bdf8'; BLUE='#60a5fa'; PURPLE='#c084fc'",
+    "WHITE='#f8fafc'; SLATE='#0f172a'; BLACK='#020617'",
+    "def rgb(r, g, b): return f'#{max(0,min(255,int(r))):02x}{max(0,min(255,int(g))):02x}{max(0,min(255,int(b))):02x}'",
+    "def _parse(h): h = h.lstrip('#'); return int(h[0:2],16), int(h[2:4],16), int(h[4:6],16)",
+    "def mix(c1, c2, t=0.5):",
+    "    a, b = _parse(c1), _parse(c2)",
+    "    return rgb(*(a[i] + (b[i] - a[i]) * t for i in range(3)))",
+    "def paint(text, color=CYAN):",
+    "    r, g, b = _parse(color)",
+    "    return f'\\x1b[38;2;{r};{g};{b}m{text}\\x1b[0m'"
+  ].join("\n"),
+  "scores.py": [
+    "import js, json",
+    "def save(game, points, player='Player'):",
+    "    js.postMessage(json.dumps({'type':'score','game':str(game),'points':float(points),'player':str(player)}))",
+    "def top(game, limit=5):",
+    "    board = json.loads(js.scoreBoard).get(str(game), [])",
+    "    return [tuple(row) for row in board[:int(limit)]]"
+  ].join("\n")
+};
+
+let files = structuredClone(DEFAULT_FILES), activeFile = "main.py", worker = null, catalog = [], audioCtx = null, loopTimer = null, tourIdx = 0;
+const held = new Set(), mouseState = [180, 110, false], stage = $("stage"), ctx = stage.getContext("2d");
+
+function renderTour() {
+  const s = TOUR_STEPS[tourIdx];
+  $("tourStep").textContent = s.title;
+  $("tourCount").textContent = (tourIdx + 1) + " / " + TOUR_STEPS.length;
+  $("tourBody").textContent = s.body;
+  $("tourCode").textContent = s.code;
+  $("tourPrev").disabled = tourIdx === 0;
+  $("tourNext").disabled = tourIdx === TOUR_STEPS.length - 1;
+}
+function openTour(startAt = 0) {
+  tourIdx = startAt;
+  renderTour();
+  $("tourCard").style.display = "block";
+  go("editor");
+}
+$("tutBtn").onclick = () => openTour(0);
+$("tourPrev").onclick = () => { if (tourIdx > 0) { tourIdx -= 1; renderTour(); } };
+$("tourNext").onclick = () => { if (tourIdx < TOUR_STEPS.length - 1) { tourIdx += 1; renderTour(); } };
+$("tourTry").onclick = () => {
+  files["main.py"] = TOUR_STEPS[tourIdx].code;
+  activeFile = "main.py";
+  loadEditor();
+  go("editor");
+  worker.postMessage(JSON.stringify({ type:"run", files }));
+};
+$("tourClose").onclick = () => {
+  $("tourCard").style.display = "none";
+  const u = localStorage.getItem("py_u2");
+  if (u) {
+    const us = rJ("py_us2", {});
+    if (us[u]) { us[u].toured = true; wJ("py_us2", us); }
+  }
+};
+
+function stripAnsi(s) { return s.replace(/\x1b\[[0-9;]*m/g, ""); }
+function getAudio() {
+  audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === "suspended") audioCtx.resume();
+  return audioCtx;
+}
+function handleSfx(m) {
+  try {
+    const ac = getAudio();
+    const now = ac.currentTime + (m.delay || 0);
+    if (m.op === "stop") {
+      if (loopTimer) { clearInterval(loopTimer); loopTimer = null; }
+      return;
+    }
+    if (m.op === "loop") {
+      if (loopTimer) clearInterval(loopTimer);
+      const stepMs = Math.max(60, Math.round(60000 / (m.bpm || 140) / 2));
+      let i = 0;
+      const tick = () => {
+        const hz = m.notes[i % m.notes.length];
+        if (hz > 0) handleSfx({ op: "tone", f: hz, d: (stepMs / 1000) * 0.85, w: m.w || "square", v: 0.045 });
+        i += 1;
+      };
+      tick();
+      loopTimer = setInterval(tick, stepMs);
+      return;
+    }
+    if (m.op === "noise") {
+      const len = Math.max(1, Math.floor(ac.sampleRate * m.d));
+      const buf = ac.createBuffer(1, len, ac.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i += 1) data[i] = Math.random() * 2 - 1;
+      const src = ac.createBufferSource();
+      src.buffer = buf;
+      const flt = ac.createBiquadFilter();
+      flt.type = "lowpass";
+      flt.frequency.setValueAtTime(m.f || 900, now);
+      flt.frequency.exponentialRampToValueAtTime(80, now + m.d);
+      const g = ac.createGain();
+      g.gain.setValueAtTime(m.v || 0.14, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + m.d);
+      src.connect(flt).connect(g).connect(ac.destination);
+      src.start(now);
+      src.stop(now + m.d);
+      return;
+    }
+    const o = ac.createOscillator();
+    const g = ac.createGain();
+    o.type = m.w || "sine";
+    o.frequency.setValueAtTime(m.f, now);
+    if (m.to) o.frequency.exponentialRampToValueAtTime(Math.max(20, m.to), now + m.d);
+    g.gain.setValueAtTime(m.v || 0.08, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + m.d);
+    o.connect(g).connect(ac.destination);
+    o.start(now);
+    o.stop(now + m.d);
+  } catch {}
+}
+function drawCmd(cmd) {
+  if (cmd.op === "clear") { ctx.fillStyle = cmd.c; ctx.fillRect(0, 0, 360, 220); }
+  else if (cmd.op === "rect") { ctx.fillStyle = cmd.c; ctx.fillRect(cmd.x, cmd.y, cmd.w, cmd.h); }
+  else if (cmd.op === "circle") { ctx.fillStyle = cmd.c; ctx.beginPath(); ctx.arc(cmd.x, cmd.y, cmd.r, 0, Math.PI * 2); ctx.fill(); }
+  else if (cmd.op === "text") { ctx.fillStyle = cmd.c; ctx.font = cmd.s + "px system-ui,sans-serif"; ctx.fillText(cmd.m, cmd.x, cmd.y); }
+}
+
+function sendMouse(ev, down) {
+  const r = stage.getBoundingClientRect();
+  if (r.width && r.height) {
+    mouseState[0] = Math.max(0, Math.min(stage.width, Math.round(((ev.clientX - r.left) / r.width) * stage.width)));
+    mouseState[1] = Math.max(0, Math.min(stage.height, Math.round(((ev.clientY - r.top) / r.height) * stage.height)));
+  }
+  if (typeof down === "boolean") mouseState[2] = down;
+  if (worker) worker.postMessage(JSON.stringify({ type:"mouse", state: mouseState }));
+}
+stage.addEventListener("pointermove", (e) => sendMouse(e));
+stage.addEventListener("pointerdown", (e) => sendMouse(e, true));
+window.addEventListener("pointerup", (e) => sendMouse(e, false));
+
+function renderScores() {
+  const board = rJ("py_scores", {});
+  const lines = Object.entries(board).map(([game, rows]) =>
+    game + ": " + rows.slice(0, 5).map(([pts, who], i) => "#" + (i + 1) + " " + who + " (" + pts + ")").join(", ")
+  );
+  $("sBoard").textContent = lines.length ? lines.join("\n") : "No high scores recorded yet.";
+}
+function recordScore(game, points, player) {
+  const board = rJ("py_scores", {});
+  const list = board[game] || [];
+  const label = player === "Player" ? (localStorage.getItem("py_u2") || "Player") : player;
+  list.push([points, label]);
+  list.sort((a, b) => b[0] - a[0]);
+  board[game] = list.slice(0, 10);
+  wJ("py_scores", board);
+  renderScores();
+  if (worker) worker.postMessage(JSON.stringify({ type:"scores", data: JSON.stringify(board) }));
+}
+
+window.addEventListener("keydown", (e) => {
+  held.add(e.key);
+  if (worker) worker.postMessage(JSON.stringify({ type:"keys", keys:[...held] }));
+  if (["ArrowUp","ArrowDown","ArrowLeft","ArrowRight"," "].includes(e.key) && document.activeElement !== $("ed") && document.activeElement.tagName !== "INPUT") e.preventDefault();
+});
+window.addEventListener("keyup", (e) => {
+  held.delete(e.key);
+  if (worker) worker.postMessage(JSON.stringify({ type:"keys", keys:[...held] }));
+});
+
+function buildWorkerSource() {
+  return [
+    "importScripts('" + PY_CDN + "');",
+    "self.heldKeys = [];",
+    "self.mouseState = [180, 110, false];",
+    "self.scoreBoard = '{}';",
+    "let pyReady = loadPyodide({ indexURL: '" + PY_BASE + "' });",
+    "self.onmessage = async (ev) => {",
+    "  const msg = JSON.parse(ev.data);",
+    "  if (msg.type === 'keys') { self.heldKeys = msg.keys; return; }",
+    "  if (msg.type === 'mouse') { self.mouseState = msg.state; return; }",
+    "  if (msg.type === 'scores') { self.scoreBoard = msg.data; return; }",
+    "  const py = await pyReady;",
+    "  if (msg.type === 'init') {",
+    "    for (const [k, v] of Object.entries(msg.libs)) py.FS.writeFile('/home/pyodide/' + k, v);",
+    "    const meta = await py.runPythonAsync('import builtins,sys,json\\njson.dumps(sorted(set(dir(builtins))|set(sys.stdlib_module_names)))');",
+    "    self.postMessage(JSON.stringify({ type:'ready', cat: JSON.parse(meta) }));",
+    "    return;",
+    "  }",
+    "  if (msg.type === 'run') {",
+    "    const t0 = performance.now();",
+    "    for (const [k, v] of Object.entries(msg.files)) py.FS.writeFile('/home/pyodide/' + k, v);",
+    "    py.globals.set('_entry', msg.files['main.py'] || '');",
+    "    const out = await py.runPythonAsync([",
+    "      'import io,sys,json,traceback,contextlib,importlib',",
+    "      'importlib.invalidate_caches()',",
+    "      'buf = io.StringIO()',",
+    "      'ns = {\"__name__\":\"__main__\"}',",
+    "      'err = \"\"',",
+    "      'try:',",
+    "      '    with contextlib.redirect_stdout(buf): exec(compile(_entry, \"main.py\", \"exec\"), ns)',",
+    "      'except Exception: err = traceback.format_exc()',",
+    "      'vs = {k: type(v).__name__ + \" = \" + repr(v)[:90] for k,v in ns.items() if not k.startswith(\"__\")}',",
+    "      'json.dumps({\"out\":buf.getvalue(),\"err\":err,\"vs\":vs})'",
+    "    ].join('\\n'));",
+    "    self.postMessage(JSON.stringify({ type:'done', ms:(performance.now()-t0).toFixed(1), res: JSON.parse(out) }));",
+    "  }",
+    "};"
+  ].join("\n");
+}
+
+function spawnWorker() {
+  if (worker) worker.terminate();
+  $("rt").textContent = "Loading Python...";
+  worker = new Worker(URL.createObjectURL(new Blob([buildWorkerSource()], { type:"application/javascript" })));
+  worker.onmessage = (ev) => {
+    const m = JSON.parse(ev.data);
+    if (m.type === "ready") {
+      catalog = ["canvas", "sfx", "colors", "scores", ...m.cat.filter((x) => !x.startsWith("_"))];
+      $("rt").textContent = "Worker Ready";
+      renderRef();
+    } else if (m.type === "draw") drawCmd(m.cmd);
+    else if (m.type === "sfx") handleSfx(m);
+    else if (m.type === "score") recordScore(m.game, m.points, m.player);
+    else if (m.type === "done") {
+      $("out").textContent = stripAnsi(m.res.out || "(No output)") + (m.res.err ? "\n" + m.res.err : "");
+      $("dErr").textContent = m.res.err || "No errors recorded.";
+      $("dTime").textContent = m.ms + " ms";
+      $("dVars").textContent = Object.entries(m.res.vs).map(([k, v]) => k + ": " + v).join("\n") || "(empty)";
+    }
+  };
+  worker.postMessage(JSON.stringify({ type:"init", libs: BUILTIN_PY_MODULES }));
+  worker.postMessage(JSON.stringify({ type:"scores", data: JSON.stringify(rJ("py_scores", {})) }));
+}
+
+function renderFiles() {
+  const bar = $("fileBar"); bar.innerHTML = "";
+  Object.keys(files).forEach((name) => {
+    const b = document.createElement("button");
+    b.textContent = name;
+    if (name === activeFile) b.className = "on";
+    b.onclick = () => { files[activeFile] = $("ed").value; activeFile = name; loadEditor(); };
+    bar.appendChild(b);
+  });
+  const add = document.createElement("button");
+  add.textContent = "+ File";
+  add.onclick = () => {
+    const n = (prompt("New filename (e.g. levels.py):") || "").trim();
+    if (!n) return;
+    files[activeFile] = $("ed").value;
+    files[n] = files[n] || "";
+    activeFile = n;
+    loadEditor();
+  };
+  bar.appendChild(add);
+}
+function loadEditor() {
+  $("ed").value = files[activeFile] || "";
+  $("gut").textContent = Array.from({ length: $("ed").value.split("\n").length }, (_, i) => i + 1).join("\n");
+  renderFiles();
+}
+$("ed").oninput = () => {
+  files[activeFile] = $("ed").value;
+  $("gut").textContent = Array.from({ length: $("ed").value.split("\n").length }, (_, i) => i + 1).join("\n");
+};
+$("ed").onscroll = () => { $("gut").scrollTop = $("ed").scrollTop; };
+
+function go(v) {
+  document.querySelectorAll(".view").forEach((el) => el.classList.toggle("on", el.id === "v-" + v));
+  document.querySelectorAll("#nav button").forEach((b) => b.classList.toggle("on", b.dataset.v === v));
+}
+document.querySelectorAll("#nav button").forEach((b) => { b.onclick = () => go(b.dataset.v); });
+
+function renderRef() {
+  const q = $("rQ").value.trim().toLowerCase();
+  const list = catalog.filter((x) => !q || x.toLowerCase().includes(q));
+  $("rCnt").textContent = list.length + " items";
+  const g = $("rGrid"); g.innerHTML = "";
+  list.forEach((n) => {
+    const d = document.createElement("div"); d.className = "pill"; d.textContent = n;
+    d.onclick = () => {
+      $("iT").textContent = n;
+      $("iB").textContent = CUSTOM_DOCS[n] || ("Built-in or standard library symbol: " + n + ". Run help(" + n + ") in the editor for full docs.");
+    };
+    g.appendChild(d);
+  });
+}
+$("rQ").oninput = renderRef;
+
+function renderGames() {
+  const g = $("gList"); g.innerHTML = "";
+  [...rJ("py_games2", []), ...GAMES].forEach((gm) => {
+    const d = document.createElement("div"); d.className = "pill";
+    d.textContent = gm.title + " — by " + gm.author;
+    d.onclick = () => { files = structuredClone(gm.files); activeFile = "main.py"; $("title").value = gm.title; loadEditor(); go("editor"); $("runBtn").click(); };
+    g.appendChild(d);
+  });
+}
+function renderProjects() {
+  const u = localStorage.getItem("py_u2"), p = $("pList"); p.innerHTML = "";
+  if (!u) { p.textContent = "Sign in to save multi-file projects."; return; }
+  ((rJ("py_us2", {})[u] || {}).items || []).forEach((it) => {
+    const d = document.createElement("div"); d.className = "pill"; d.textContent = it.title;
+    d.onclick = () => { files = structuredClone(it.files); activeFile = "main.py"; $("title").value = it.title; loadEditor(); go("editor"); };
+    p.appendChild(d);
+  });
+}
+
+$("runBtn").onclick = () => {
+  files[activeFile] = $("ed").value;
+  worker.postMessage(JSON.stringify({ type:"run", files }));
+};
+$("stopBtn").onclick = () => { handleSfx({ op:"stop" }); spawnWorker(); $("msg").textContent = "Stopped and reset worker."; };
+$("shareBtn").onclick = async () => {
+  files[activeFile] = $("ed").value;
+  const raw = new TextEncoder().encode(JSON.stringify({ title:$("title").value, files }));
+  const cs = new CompressionStream("deflate-raw");
+  const w = cs.writable.getWriter(); w.write(raw); w.close();
+  const bytes = new Uint8Array(await new Response(cs.readable).arrayBuffer());
+  const b64 = btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  location.hash = "code=" + b64;
+  try { await navigator.clipboard.writeText(location.href); } catch {}
+  $("msg").textContent = "Share link ready in address bar.";
+};
+$("saveBtn").onclick = () => {
+  const u = localStorage.getItem("py_u2"); if (!u) { $("modal").style.display = "block"; return; }
+  files[activeFile] = $("ed").value;
+  const us = rJ("py_us2", {}); us[u].items.unshift({ title:$("title").value, files:structuredClone(files) }); wJ("py_us2", us);
+  renderProjects(); $("msg").textContent = "Saved.";
+};
+$("pubBtn").onclick = () => {
+  files[activeFile] = $("ed").value;
+  const gs = rJ("py_games2", []);
+  gs.unshift({ id:String(Date.now()), title:$("title").value, author:localStorage.getItem("py_u2") || "Guest", files:structuredClone(files) });
+  wJ("py_games2", gs); renderGames(); go("games");
+};
+$("exportHtmlBtn").onclick = () => {
+  files[activeFile] = $("ed").value;
+  const safeTitle = ($("title").value.trim() || "PyArcade Game").replace(/</g, "&lt;");
+  const bundle = JSON.stringify({ libs: BUILTIN_PY_MODULES, files, workerSrc: buildWorkerSource() }).replace(/</g, "\\u003c");
+  const closeScript = "<" + "/script>";
+  const html = [
+    "<!DOCTYPE html><html lang='en'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'>",
+    "<title>" + safeTitle + "</title></head>",
+    "<body style='margin:0;background:#0f172a;color:#e2e8f0;font-family:system-ui;display:grid;place-items:center;min-height:100vh;padding:16px'>",
+    "<div style='width:100%;max-width:420px'><h3 style='margin:0 0 8px'>" + safeTitle + "</h3>",
+    "<canvas id='c' width='360' height='220' style='width:100%;height:auto;border:1px solid #334155;border-radius:8px;background:#020617;touch-action:none'></canvas>",
+    "<pre id='o' style='background:#0b1220;border:1px solid #334155;border-radius:8px;padding:10px;white-space:pre-wrap;font-size:12px'>Loading Python...</pre></div>",
+    "<script>",
+    "const pkg=" + bundle + ",c=document.getElementById('c'),x=c.getContext('2d'),o=document.getElementById('o');",
+    "const w=new Worker(URL.createObjectURL(new Blob([pkg.workerSrc],{type:'application/javascript'})));",
+    "const h=new Set(),ms=[180,110,false];let ac=null,lt=null;",
+    "function sfx(m){try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume();const t=ac.currentTime+(m.delay||0);if(m.op==='stop'){if(lt){clearInterval(lt);lt=null;}return;}if(m.op==='loop'){if(lt)clearInterval(lt);const sm=Math.max(60,Math.round(60000/(m.bpm||140)/2));let i=0;const tk=()=>{const hz=m.notes[i%m.notes.length];if(hz>0)sfx({op:'tone',f:hz,d:sm/1000*0.85,w:m.w||'square',v:0.045});i++;};tk();lt=setInterval(tk,sm);return;}if(m.op==='noise'){const n=Math.max(1,Math.floor(ac.sampleRate*m.d)),b=ac.createBuffer(1,n,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<n;i++)d[i]=Math.random()*2-1;const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();s.buffer=b;f.type='lowpass';f.frequency.setValueAtTime(m.f||900,t);f.frequency.exponentialRampToValueAtTime(80,t+m.d);g.gain.setValueAtTime(m.v||0.14,t);g.gain.exponentialRampToValueAtTime(0.001,t+m.d);s.connect(f).connect(g).connect(ac.destination);s.start(t);s.stop(t+m.d);return;}const os=ac.createOscillator(),g=ac.createGain();os.type=m.w||'sine';os.frequency.setValueAtTime(m.f,t);if(m.to)os.frequency.exponentialRampToValueAtTime(Math.max(20,m.to),t+m.d);g.gain.setValueAtTime(m.v||0.08,t);g.gain.exponentialRampToValueAtTime(0.001,t+m.d);os.connect(g).connect(ac.destination);os.start(t);os.stop(t+m.d);}catch{}}",
+    "w.onmessage=(e)=>{const m=JSON.parse(e.data);if(m.type==='ready'){o.textContent='Running...';w.postMessage(JSON.stringify({type:'run',files:pkg.files}));}else if(m.type==='draw'){const d=m.cmd;if(d.op==='clear'){x.fillStyle=d.c;x.fillRect(0,0,360,220);}else if(d.op==='rect'){x.fillStyle=d.c;x.fillRect(d.x,d.y,d.w,d.h);}else if(d.op==='circle'){x.fillStyle=d.c;x.beginPath();x.arc(d.x,d.y,d.r,0,6.2832);x.fill();}else if(d.op==='text'){x.fillStyle=d.c;x.font=d.s+'px system-ui';x.fillText(d.m,d.x,d.y);}}else if(m.type==='sfx')sfx(m);else if(m.type==='score'){const b=JSON.parse(localStorage.getItem('py_scores')||'{}');(b[m.game]=b[m.game]||[]).push([m.points,m.player]);b[m.game].sort((a,z)=>z[0]-a[0]);localStorage.setItem('py_scores',JSON.stringify(b));w.postMessage(JSON.stringify({type:'scores',data:JSON.stringify(b)}));}else if(m.type==='done'){o.textContent=(m.res.out||'Done')+(m.res.err?'\\n'+m.res.err:'');}};",
+    "const sm=(e,dn)=>{const r=c.getBoundingClientRect();ms[0]=Math.max(0,Math.min(360,Math.round((e.clientX-r.left)/r.width*360)));ms[1]=Math.max(0,Math.min(220,Math.round((e.clientY-r.top)/r.height*220)));if(typeof dn==='boolean')ms[2]=dn;w.postMessage(JSON.stringify({type:'mouse',state:ms}));};",
+    "c.addEventListener('pointermove',e=>sm(e));c.addEventListener('pointerdown',e=>sm(e,true));window.addEventListener('pointerup',e=>sm(e,false));",
+    "window.addEventListener('keydown',e=>{h.add(e.key);w.postMessage(JSON.stringify({type:'keys',keys:[...h]}));});window.addEventListener('keyup',e=>{h.delete(e.key);w.postMessage(JSON.stringify({type:'keys',keys:[...h]}));});",
+    "w.postMessage(JSON.stringify({type:'init',libs:pkg.libs}));w.postMessage(JSON.stringify({type:'scores',data:localStorage.getItem('py_scores')||'{}'}));",
+    closeScript + "</body></html>"
+  ].join("\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([html], { type:"text/html" }));
+  a.download = ($("title").value.trim() || "game").replace(/\W+/g, "_") + ".html";
+  a.click();
+};
+$("backupBtn").onclick = () => {
+  const dump = {
+    py_us2: rJ("py_us2", {}),
+    py_games2: rJ("py_games2", []),
+    py_scores: rJ("py_scores", {})
+  };
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(dump, null, 2)], { type:"application/json" }));
+  a.download = "pyarcade-backup.json";
+  a.click();
+  $("aM").textContent = "Backup downloaded.";
+};
+$("restoreBtn").onchange = async (e) => {
+  const f = e.target.files && e.target.files[0];
+  if (!f) return;
+  try {
+    const dump = JSON.parse(await f.text());
+    if (dump.py_us2) wJ("py_us2", dump.py_us2);
+    if (dump.py_games2) wJ("py_games2", dump.py_games2);
+    if (dump.py_scores) wJ("py_scores", dump.py_scores);
+    renderGames(); renderProjects(); renderScores();
+    if (worker) worker.postMessage(JSON.stringify({ type:"scores", data: JSON.stringify(rJ("py_scores", {})) }));
+    $("aM").textContent = "Backup restored.";
+  } catch {
+    $("aM").textContent = "Invalid backup JSON file.";
+  }
+  e.target.value = "";
+};
+$("authBtn").onclick = () => { $("modal").style.display = $("modal").style.display === "none" ? "block" : "none"; };
+$("aX").onclick = () => { $("modal").style.display = "none"; };
+$("aIn").onclick = async () => {
+  const u = $("aU").value.trim(), p = $("aP").value; if (!u || !p) return;
+  const h = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(u + ":" + p)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const us = rJ("py_us2", {});
+  if (us[u] && us[u].h !== h) { $("aM").textContent = "Wrong passphrase."; return; }
+  const isNew = !us[u];
+  us[u] = us[u] || { h, items:[], toured:false };
+  wJ("py_us2", us); localStorage.setItem("py_u2", u);
+  $("usr").textContent = u; $("modal").style.display = "none"; renderProjects();
+  if (isNew || !us[u].toured) openTour(0);
+};
+$("aOut").onclick = () => { localStorage.removeItem("py_u2"); $("usr").textContent = "Guest"; $("modal").style.display = "none"; $("tourCard").style.display = "none"; renderProjects(); };
+
+(async () => {
+  if (location.hash.startsWith("#code=")) {
+    try {
+      const b64 = location.hash.slice(6).replace(/-/g, "+").replace(/_/g, "/");
+      const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const ds = new DecompressionStream("deflate-raw");
+      const w = ds.writable.getWriter(); w.write(bin); w.close();
+      const parsed = JSON.parse(await new Response(ds.readable).text());
+      if (parsed.files) { files = parsed.files; $("title").value = parsed.title || "Shared"; }
+    } catch {}
+  }
+  const u = localStorage.getItem("py_u2");
+  $("usr").textContent = u || "Guest";
+  loadEditor(); renderGames(); renderProjects(); renderScores(); spawnWorker();
+  if (u && (rJ("py_us2", {})[u] || {}).toured === false) openTour(0);
+})();
+</script>
+</body>
+</html>
