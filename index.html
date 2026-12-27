@@ -139,7 +139,7 @@
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
-const PY_BASE = "https://jsdelivr.net";
+const PY_BASE = ["https:", "", "cdn.jsdelivr.net", "pyodide", "v0.27.2", "full", ""].join("/");
 const PY_CDN = PY_BASE + "pyodide.js";
 const rJ = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const wJ = (k, v) => localStorage.setItem(k, JSON.stringify(v));
